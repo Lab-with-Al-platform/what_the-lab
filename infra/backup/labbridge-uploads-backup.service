@@ -1,0 +1,13 @@
+# 회원 업로드 파일 → S3 backup 버킷 (labbridge-uploads-backup.timer 가 실행해요)
+# 설치: infra/backup/README.md
+[Unit]
+Description=LabBridge uploads backup to S3
+Wants=network-online.target
+After=network-online.target docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+# Docker 볼륨 폴더(/var/lib/docker/volumes/…)는 root 만 읽을 수 있어서 root 로 실행해요.
+User=root
+ExecStart=/opt/labbridge/infra/backup/backup-uploads.sh
