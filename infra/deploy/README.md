@@ -36,7 +36,7 @@ cd /opt/labbridge && ./infra/deploy/make-env.sh
 | `/labbridge/prod/human/db/` | **사람만** (EC2 역할은 거부) | `READONLY_DB_PASSWORD` |
 
 - `make-env.sh`는 `/labbridge/prod/server/` 아래만 읽고, 경로 맨 끝 이름을 환경변수로 써요. 다른 그룹에 같은 이름이 있으면 멈춰요.
-- 예전 평평한 경로(`/labbridge/prod/<이름>`)로 되돌릴 때만 `SSM_PATH=/labbridge/prod/ ./infra/deploy/make-env.sh`.
+- 예전 평평한 경로(`/labbridge/prod/<이름>`)는 2026-11-26 에 지웠어요. 다른 경로를 읽어야 할 때만 `SSM_PATH=<경로>/ ./infra/deploy/make-env.sh`.
 - `make-env.sh`는 **값을 화면에 찍지 않고 이름만** 알려 줘요. "아직 비어 있는 필수 값"이 보이면 Parameter Store에 그 이름으로 넣고 다시 실행해요.
 
 ## `make-env.sh` 규칙
