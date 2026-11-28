@@ -194,7 +194,11 @@ def test_logs_in_to_ecr_before_pull(tmp_path):
     assert code == 0, out
     login = index_of(calls, "aws ecr get-login-password --region ap-northeast-2")
     docker_login = index_of(calls, "login --username AWS --password-stdin 123456789012.dkr.ecr.ap-northeast-2.amazonaws.com")
-    assert login < docker_login < index_of(calls, "pull backend")
+    pull = index_of(calls, "pull backend")
+    # aws … | docker login … 은 파이프라 두 프로그램이 동시에 시작해요. 둘 중 누가 먼저 기록을 남길지는
+    # 운영체제마다 달라서(2026-11-28 CI 에서 순서가 뒤바뀜) 둘 다 pull 보다 먼저인지만 확인해요.
+    assert login < pull
+    assert docker_login < pull
     assert "fake-ecr-password" not in out  # 비밀번호를 화면에 찍지 않아요
 
 
