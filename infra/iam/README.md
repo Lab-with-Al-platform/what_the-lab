@@ -65,9 +65,19 @@ IAM 은 요금이 없어서 비용 보고서용이라기보다 "누가 만든 �
 
 ## root 잠그기
 
-- 관리 계정 root: MFA 켜짐 · 액세스 키 0개 확인. 평소 로그인하지 않아요.
-- LabBridge(멤버) 계정 root: Organizations 로 만든 계정은 root 암호가 없어요. 관리 계정의 **IAM → 루트 액세스 관리**를 켜면 멤버 계정 root 로그인 자체를 막을 수 있어요 (선택).
-- 관리 계정에서 들어오던 `OrganizationAccountAccessRole` 은 비상용으로 남겨 두고, 평소에는 개인 IAM 사용자로 들어와요. 그래야 CloudTrail 에 **누가** 했는지 이름이 남아요.
+평소에는 **AWS Builder ID**(Google 로그인 + 패스키 MFA)로 관리 계정에 들어와 `AccountFullAccessRole` 을 받아요. root 는 이것과 별개인 "처음 계정을 만든 이메일" 계정이에요.
+
+2026-11-30 자격 증명 보고서(IAM → 자격 증명 보고서, `<root_account>` 줄) 확인 결과:
+
+| 계정 | `password_enabled` | `mfa_active` | 액세스 키 1·2 | 판단 |
+|---|---|---|---|---|
+| 관리 계정 | FALSE | FALSE | FALSE | 암호·키가 없어 로그인 수단이 없음 → 잠김 |
+| LabBridge(멤버) 계정 | FALSE | FALSE | FALSE | Organizations 로 만든 계정 기본값 → 잠김 |
+
+- root 를 다시 여는 유일한 통로는 **root 이메일의 "암호 찾기"** 예요. 그래서 그 메일 계정(그리고 Builder ID 의 Google 계정)에 **2단계 인증**이 켜져 있어야 해요.
+- 누가 root 암호를 만들면 `password_enabled` 가 TRUE 가 돼요. 그때는 바로 root 로 로그인해 MFA 를 등록하고, 이유를 팀에 공유해요.
+- 관리 계정의 **IAM → 루트 액세스 관리**는 조직 전체 설정이라 켜지 않았어요 (계정을 관리하는 쪽과 맞춘 뒤 결정).
+- 평소에는 개인 IAM 사용자로 들어와요. Builder ID 의 `AccountFullAccessRole` 은 비상용이에요. 그래야 CloudTrail 에 **누가** 했는지 이름이 남아요.
 
 ## 사람이 나갈 때
 
