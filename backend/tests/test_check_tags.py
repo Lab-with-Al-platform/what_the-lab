@@ -61,7 +61,7 @@ def run_check(tmp_path: Path, seoul: str, virginia: str = "", mode: str | None =
 
 def test_all_tagged_passes(tmp_path):
     seoul = f"arn:aws:rds:ap-northeast-2:111:db:labbridge-db\\t{FULL}\\n"
-    code, calls, out = run_check(tmp_path, seoul)
+    code, _, out = run_check(tmp_path, seoul)
     assert code == 0, out
     assert "자원 1개 중 태그가 빠진 자원 0개" in out
 
@@ -134,6 +134,7 @@ def test_unknown_mode_stops(tmp_path):
 
 def test_oidc_provider_is_cicd(tmp_path):
     code, _, out = run_check(tmp_path, "", "arn:aws:iam::111:oidc-provider/token.actions.githubusercontent.com\\tProject\\n", mode="plan")
+    assert code == 1  # 빠진 키가 있으니 1
     assert "Component=cicd,Owner=infra" in out
 
 
