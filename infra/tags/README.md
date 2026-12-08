@@ -1,0 +1,55 @@
+# 태그 규칙과 점검
+
+모든 AWS 자원에 아래 **키 5개**를 붙여요. 비용 보고서와 오류를 "어느 부분 것인지" 좁혀 보고, 문제가 생기면 누구에게 물을지 알기 위해서예요.
+
+| 키 | 값 | 답해 주는 질문 |
+|---|---|---|
+| `Project` | `LabBridge` | 우리 프로젝트 것인가 |
+| `Environment` | `prod` / `dev` | 운영인가 연습인가 |
+| `Component` | 아래 표 | 어느 부분의 비용·오류인가 |
+| `Owner` | `infra` / `backend` / `frontend` | 문제가 생기면 누구에게 묻나 |
+| `ManagedBy` | `console` / `cli` / `github-actions` | 손으로 만들었나, 스크립트로 만들었나 |
+
+## Component 와 Owner
+
+| Component | 자원 | Owner |
+|---|---|---|
+| `frontend` | S3 화면 버킷 · CloudFront 배포 | `frontend` |
+| `api` | EC2 · EBS · 탄력적 IP · ECR · 로그 그룹 `/labbridge/prod/*` | `backend` |
+| `database` | RDS · 파라미터 그룹 · DB 서브넷 그룹 · 로그 그룹 `/aws/rds/*` | `backend` |
+| `network` | VPC · 서브넷 · 보안 그룹 · 인터넷 게이트웨이 · 라우팅 테이블 | `infra` |
+| `dns` | Route 53 호스팅 영역 · ACM 인증서 | `infra` |
+| `cicd` | GitHub 배포 역할 · OIDC 공급자 | `infra` |
+| `monitoring` | CloudWatch 경보 · SNS 주제 · 로그 버킷 | `infra` |
+| `backup` | 백업 버킷 | `infra` |
+| `iam` | IAM 정책 · 사용자 (그룹은 태그 미지원) | `infra` |
+
+- 스크립트로 만든 자원(`create-alarms.sh`)은 `ManagedBy=cli` 로 이미 붙어 있어요.
+- RDS 스냅샷은 "스냅샷으로 태그 복사" 가 켜져 있으면 DB 태그를 따라가요.
+
+## 1. 점검 (CloudShell, 읽기 전용)
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/Lab-with-Al-platform/what_the-lab/main/infra/tags/check-tags.sh
+bash check-tags.sh
+```
+
+빠진 자원마다 이렇게 나와요. 마지막 줄이 `태그가 빠진 자원 0개` 면 끝이에요.
+
+```
+빠짐 [ap-northeast-2] Component Owner ManagedBy
+    추천 Component=api  ARN=arn:aws:ec2:...:instance/i-...
+```
+
+- **한 번도 태그가 붙지 않은 자원은 이 점검에 안 나와요** (AWS 태그 API 의 한계). 그래서 아래 Tag Editor 에서 "태그가 없는 리소스 포함" 으로 한 번 더 봐요.
+
+## 2. 채우기 (콘솔 Tag Editor)
+
+1. **Resource Groups & Tag Editor → Tag Editor**
+2. 리전: `ap-northeast-2`, `us-east-1` · 리소스 유형: **All supported resource types** · **태그가 없는 리소스 포함** 체크 → **리소스 검색**
+3. 기본 VPC 처럼 우리가 안 쓰는 것은 건너뛰고, **같은 Component 끼리** 체크 → **선택한 리소스의 태그 관리** → 키 5개 입력 → 저장
+4. 다시 `bash check-tags.sh` 로 0개인지 확인해요.
+
+## 3. 비용 할당 태그 (관리 계정, 한 번만)
+
+**Billing → 비용 할당 태그** 에서 `Project`, `Environment`, `Component`, `Owner` 를 **활성화**해야 Cost Explorer 에서 태그별로 나눠 볼 수 있어요. 활성화한 날부터만 집계돼요 (지난 비용은 안 나뉘어요).
