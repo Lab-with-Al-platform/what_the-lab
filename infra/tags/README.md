@@ -43,6 +43,22 @@ bash check-tags.sh                 # 다시 점검 → 0개 확인
 - Component 를 정하지 못한 자원(`Component=?`)이나 태그를 못 붙인 자원(`실패`)은 Tag Editor 에서 직접 붙여요.
 - **한 번도 태그가 붙지 않은 자원은 이 점검에 안 나와요** (AWS 태그 API 의 한계). 아래 Tag Editor 로 한 번 더 봐요.
 
+### us-east-1 자원은 서비스 자체 명령으로
+
+조직 SCP 가 서울 밖 리전 작업을 막아서, `us-east-1` 자원(CloudFront·ACM·IAM OIDC)은 `MODE=apply` 가 `AccessDenied ... service control policy` 로 실패해요. SCP 는 바꾸지 않고, 각 서비스의 태그 명령으로 붙여요 (2026-12-08 이 방법으로 성공).
+
+```bash
+ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
+CF_TAGS='Items=[{Key=Environment,Value=prod},{Key=Component,Value=frontend},{Key=Owner,Value=frontend},{Key=ManagedBy,Value=console}]'
+aws cloudfront tag-resource --resource "arn:aws:cloudfront::$ACCOUNT:distribution/<배포 ID>" --tags "$CF_TAGS"
+aws cloudfront tag-resource --resource "arn:aws:cloudfront::$ACCOUNT:function/labbridge-url-rewrite" --tags "$CF_TAGS"
+aws iam tag-open-id-connect-provider \
+  --open-id-connect-provider-arn "arn:aws:iam::$ACCOUNT:oidc-provider/token.actions.githubusercontent.com" \
+  --tags Key=Environment,Value=prod Key=Component,Value=cicd Key=Owner,Value=infra Key=ManagedBy,Value=console
+aws acm add-tags-to-certificate --region us-east-1 --certificate-arn "<인증서 ARN>" \
+  --tags Key=Environment,Value=prod Key=Component,Value=dns Key=Owner,Value=infra Key=ManagedBy,Value=console
+```
+
 ## 2. Tag Editor 로 보완 (콘솔)
 
 1. **Resource Groups & Tag Editor → Tag Editor**
