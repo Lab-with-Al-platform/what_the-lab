@@ -31,6 +31,9 @@ case "$*" in
   "inspect --format {{.State.Running}}"*) echo true ;;
   "inspect --format {{.RestartCount}}"*) echo 0 ;;
   "exec labbridge-prod-backend python"*) [ "$FAKE_HEALTH" = ok ] ;;
+  # 진짜 docker login 처럼 비밀번호를 끝까지 읽어요. 안 읽고 끝나면 앞의 aws 가
+  # 가끔 '파이프 끊김(SIGPIPE)'으로 실패해서 테스트가 들쭉날쭉해져요.
+  "login "*) cat > /dev/null ;;
 esac
 """
 
