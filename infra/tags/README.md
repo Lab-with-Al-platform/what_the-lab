@@ -27,28 +27,27 @@
 - 스크립트로 만든 자원(`create-alarms.sh`)은 `ManagedBy=cli` 로 이미 붙어 있어요.
 - RDS 스냅샷은 "스냅샷으로 태그 복사" 가 켜져 있으면 DB 태그를 따라가요.
 
-## 1. 점검 (CloudShell, 읽기 전용)
+## 1. 점검 → 계획 → 채우기 (CloudShell)
 
 ```bash
 curl -fsSLO https://raw.githubusercontent.com/Lab-with-Al-platform/what_the-lab/main/infra/tags/check-tags.sh
-bash check-tags.sh
+bash check-tags.sh                 # 점검만 (읽기 전용)
+MODE=plan bash check-tags.sh       # 무엇을 붙일지 보기 (읽기 전용)
+MODE=apply bash check-tags.sh      # 빠진 키만 붙이기
+bash check-tags.sh                 # 다시 점검 → 0개 확인
 ```
 
-빠진 자원마다 이렇게 나와요. 마지막 줄이 `태그가 빠진 자원 0개` 면 끝이에요.
+- **빠진 키만** 보내요. 이미 있는 값(예: 경보의 `ManagedBy=cli`)은 바꾸지 않아요.
+- 값은 위 표대로 정해요: `Project=LabBridge`, `Environment=prod`, `Component`=ARN 모양으로, `Owner`=Component 로, `ManagedBy=console`.
+- **RDS 자동 스냅샷**(`snapshot:rds:…`)은 건너뛰어요. DB 태그를 복사해 만들어지고 7일 뒤 사라져요.
+- Component 를 정하지 못한 자원(`Component=?`)이나 태그를 못 붙인 자원(`실패`)은 Tag Editor 에서 직접 붙여요.
+- **한 번도 태그가 붙지 않은 자원은 이 점검에 안 나와요** (AWS 태그 API 의 한계). 아래 Tag Editor 로 한 번 더 봐요.
 
-```
-빠짐 [ap-northeast-2] Component Owner ManagedBy
-    추천 Component=api  ARN=arn:aws:ec2:...:instance/i-...
-```
-
-- **한 번도 태그가 붙지 않은 자원은 이 점검에 안 나와요** (AWS 태그 API 의 한계). 그래서 아래 Tag Editor 에서 "태그가 없는 리소스 포함" 으로 한 번 더 봐요.
-
-## 2. 채우기 (콘솔 Tag Editor)
+## 2. Tag Editor 로 보완 (콘솔)
 
 1. **Resource Groups & Tag Editor → Tag Editor**
-2. 리전: `ap-northeast-2`, `us-east-1` · 리소스 유형: **All supported resource types** · **태그가 없는 리소스 포함** 체크 → **리소스 검색**
-3. 기본 VPC 처럼 우리가 안 쓰는 것은 건너뛰고, **같은 Component 끼리** 체크 → **선택한 리소스의 태그 관리** → 키 5개 입력 → 저장
-4. 다시 `bash check-tags.sh` 로 0개인지 확인해요.
+2. 리전: `ap-northeast-2`, `us-east-1` · 리소스 유형: **All supported resource types** · **태그가 없는 리소스 포함** → **리소스 검색**
+3. 기본 VPC 처럼 우리가 안 쓰는 것은 건너뛰고, 같은 Component 끼리 체크 → **선택한 리소스의 태그 관리** → 키 5개 → 저장
 
 ## 3. 비용 할당 태그 (관리 계정, 한 번만)
 
