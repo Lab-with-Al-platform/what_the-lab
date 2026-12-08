@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 운영 경보 4개와 알림 메일용 SNS 주제를 만들어요. (CloudShell 에서 관리자 사용자로 실행)
+# 운영 경보 6개와 알림 메일용 SNS 주제를 만들어요. (CloudShell 에서 관리자 사용자로 실행)
 # 여러 번 실행해도 같은 이름은 덮어써서 결과가 같아요. 설명: infra/monitoring/README.md
 set -euo pipefail
 
@@ -76,4 +76,10 @@ put_alarm labbridge-prod-db-storage-low "RDS 남은 저장 공간 2 GiB 미만" 
   --statistic Minimum --period 300 --evaluation-periods 1 \
   --threshold 2147483648 --comparison-operator LessThanThreshold --treat-missing-data missing
 
-log "완료: 경보 4개 → $TOPIC_NAME"
+# 5·6. EC2 안쪽 값은 CloudWatch Agent 가 보내요 (install-cloudwatch-agent.sh).
+# 에이전트가 꺼져 값이 안 오면 상태 검사 경보가 아니라 여기선 '데이터 부족'으로 둬요.
+put_alarm labbridge-prod-api-disk-high "EC2 디스크(/) 사용률 80% 초과 (가득 차면 DB 연결·로그·업로드가 함께 실패)"   --namespace CWAgent --metric-name disk_used_percent --dimensions "Name=InstanceId,Value=$INSTANCE_ID"   --statistic Maximum --period 300 --evaluation-periods 1   --threshold 80 --comparison-operator GreaterThanThreshold --treat-missing-data missing
+
+put_alarm labbridge-prod-api-memory-high "EC2 메모리 사용률 90% 초과 10분 (t4g.small 상향 검토)"   --namespace CWAgent --metric-name mem_used_percent --dimensions "Name=InstanceId,Value=$INSTANCE_ID"   --statistic Average --period 300 --evaluation-periods 2   --threshold 90 --comparison-operator GreaterThanThreshold --treat-missing-data missing
+
+log "완료: 경보 6개 → $TOPIC_NAME"

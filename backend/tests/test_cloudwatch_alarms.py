@@ -16,7 +16,8 @@ ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "infra" / "monitoring" / "create-alarms.sh"
 TOPIC_ARN = "arn:aws:sns:ap-northeast-2:123456789012:labbridge-prod-alerts"
 ALARMS = ["labbridge-prod-api-status-check", "labbridge-prod-api-cpu-credit-low",
-          "labbridge-prod-db-cpu-high", "labbridge-prod-db-storage-low"]
+          "labbridge-prod-db-cpu-high", "labbridge-prod-db-storage-low",
+          "labbridge-prod-api-disk-high", "labbridge-prod-api-memory-high"]
 
 # 가짜 aws: 받은 명령을 기록하고, 찾기 명령에는 테스트가 정한 값을 돌려줘요.
 FAKE_AWS = r"""#!/usr/bin/env bash
@@ -67,7 +68,7 @@ def alarm_call(calls: list[str], name: str) -> str:
     return next(c for c in calls if "put-metric-alarm" in c and f"--alarm-name {name} " in c)
 
 
-def test_creates_four_alarms_that_mail_on_alarm_and_ok(tmp_path):
+def test_creates_all_alarms_that_mail_on_alarm_and_ok(tmp_path):
     code, calls, out = run_script(tmp_path)
     assert code == 0, out
     for name in ALARMS:
@@ -120,3 +121,14 @@ def test_script_has_no_account_or_resource_ids():
     assert not re.search(r"\d{12}", text)
     assert not re.search(r"i-0[0-9a-f]{8,}", text)
     assert text.startswith("#!/usr/bin/env bash\n") and "set -euo pipefail" in text
+
+
+def test_disk_and_memory_alarms_read_agent_metrics_of_found_instance(tmp_path):
+    """에이전트 설정의 이름·차원과 경보가 같아야 값이 연결돼요. (다르면 경보가 영원히 '데이터 부족')"""
+    code, calls, out = run_script(tmp_path)
+    assert code == 0, out
+    disk = alarm_call(calls, "labbridge-prod-api-disk-high")
+    memory = alarm_call(calls, "labbridge-prod-api-memory-high")
+    for call, metric in [(disk, "disk_used_percent"), (memory, "mem_used_percent")]:
+        assert "--namespace CWAgent" in call and f"--metric-name {metric}" in call
+        assert "--dimensions Name=InstanceId,Value=i-0abc123 " in call
