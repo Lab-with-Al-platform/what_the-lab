@@ -44,14 +44,14 @@ EC2 기본 지표에는 메모리·디스크가 없어요. 서버 안에서 에�
 | `cloudwatch-agent.json` | `mem_used_percent`, `swap_used_percent`, `/` 의 `disk_used_percent` 를 보내요. host 이름은 빼고 `InstanceId` 하나로도 묶어서 보내요 (경보가 그 이름으로 찾아요) |
 | `install-cloudwatch-agent.sh` | 설치(`dnf`) → 설정 복사 → 시작. 다시 실행하면 새 설정으로 재시작해요 |
 
-1. **IAM → 역할 → `LabBridgeEC2Role` → 권한 추가 → 정책 연결 → `CloudWatchAgentServerPolicy`** (이미 있으면 건너뛰어요).
+1. **IAM → 역할 → `labbridge-ec2-role` → 권한 추가 → 정책 연결 → `CloudWatchAgentServerPolicy`** (이미 있으면 건너뛰어요).
 2. EC2 에 Session Manager 로 접속해서 실행해요.
    ```bash
    sudo bash /opt/labbridge/infra/monitoring/install-cloudwatch-agent.sh
    ```
    마지막 출력의 `"status": "running"` 을 확인해요.
 3. 5분쯤 뒤 **CloudWatch → 지표 → 모든 지표 → CWAgent → InstanceId** 에 `mem_used_percent`, `disk_used_percent` 가 보이면 성공이에요.
-4. CloudShell 에서 `create-alarms.sh` 를 다시 실행하면 5·6번 경보가 생겨요 (기존 4개는 같은 값으로 덮어써요).
+4. **CloudShell**(EC2 창이 아니라요. EC2 역할에는 경보를 만드는 권한을 일부러 주지 않았어요) 에서 `create-alarms.sh` 를 다시 실행하면 5·6번 경보가 생겨요 (기존 4개는 같은 값으로 덮어써요).
 
 - 비용: 사용자 지정 지표 4개 (메모리·스왑·디스크 2개). 지표 10개까지 무료 범위예요.
 - 기록: `sudo tail -50 /opt/aws/amazon-cloudwatch-agent/logs/amazon-cloudwatch-agent.log`. `AccessDenied` 면 1번 정책을 확인해요.
