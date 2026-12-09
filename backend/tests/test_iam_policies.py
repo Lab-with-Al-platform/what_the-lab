@@ -48,3 +48,12 @@ def test_developers_cannot_download_member_files_or_open_shell():
     assert backup["Resource"] == "arn:aws:s3:::labbridge-backup-apne2/*"
     shell = statement(policy, "DenyShellOnServers")
     assert {"ssm:StartSession", "ssm:SendCommand"} <= set(shell["Action"])
+
+
+def test_developers_cannot_download_visitor_access_logs():
+    """CloudFront 접근 기록에는 방문자 IP 가 있어요. 개발자는 목록만 보고 내용은 못 받아요."""
+    policy = load_policy("labbridge-developer-guardrails.json")
+    logs = statement(policy, "DenyReadingVisitorAccessLogs")
+    assert logs["Effect"] == "Deny"
+    assert logs["Resource"] == "arn:aws:s3:::labbridge-logs-apne2/*"
+    assert "s3:GetObject" in logs["Action"]

@@ -24,6 +24,7 @@
 |---|---|
 | `/labbridge/…` 파라미터 **값**과 변경 이력 | DB 비밀번호·JWT·봇 토큰. 이름 목록(`DescribeParameters`)은 보여요 |
 | `labbridge-backup-apne2` 파일 내려받기 | 회원이 올린 포트폴리오·사진 (개인정보) |
+| `labbridge-logs-apne2` 파일 내려받기 | CloudFront 접근 기록 (방문자 IP) |
 | Session Manager · Run Command · EC2 Instance Connect | 서버 안에 들어가면 `.env.production` 을 볼 수 있어요 |
 
 정책 파일에는 계정 번호를 쓰지 않았어요 (`*`). 이 저장소는 공개예요.

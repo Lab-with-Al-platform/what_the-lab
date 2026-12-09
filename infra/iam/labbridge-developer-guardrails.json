@@ -22,6 +22,12 @@
       "Resource": "arn:aws:s3:::labbridge-backup-apne2/*"
     },
     {
+      "Sid": "DenyReadingVisitorAccessLogs",
+      "Effect": "Deny",
+      "Action": ["s3:GetObject", "s3:GetObjectVersion"],
+      "Resource": "arn:aws:s3:::labbridge-logs-apne2/*"
+    },
+    {
       "Sid": "DenyShellOnServers",
       "Effect": "Deny",
       "Action": [
