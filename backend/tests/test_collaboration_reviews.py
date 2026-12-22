@@ -105,6 +105,13 @@ def fake_transaction(cursor):
 
 
 def test_review_submission_enforces_unique_conflict_and_no_fake_users(monkeypatch):
+    # 중복 제출 검사에서는 가상 협업과 현재 시각을 맞춰 날짜가 지나도 같은 경로를 확인해요.
+    class ReviewClock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return NOW.astimezone(tz) if tz else NOW.replace(tzinfo=None)
+
+    monkeypatch.setattr(review_store, "datetime", ReviewClock)
     cursor=InsertCursor(duplicate=True)
     monkeypatch.setattr(review_store,"transaction",lambda:fake_transaction(cursor))
     monkeypatch.setattr(review_store,"complete_ended_collaborations",lambda _cursor:None)
