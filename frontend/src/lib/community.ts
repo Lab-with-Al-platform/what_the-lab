@@ -1,5 +1,5 @@
 import { ApiError, requestApi } from "@/lib/api";
-import insightLinks from "../../../data/community/insight-links.json";
+import insightLinks from "../../../backend/app/community/insight-links.json";
 
 export const CATEGORIES = {
   question: "질문·도움",
