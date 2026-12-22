@@ -33,7 +33,8 @@ AREAS = {
 
 
 def insight_links() -> list[dict]:
-    path = Path(__file__).resolve().parents[3] / "data/community/insight-links.json"
+    # 서버 배포에는 app 폴더가 들어갑니다. 필요한 목록도 같은 폴더에 함께 보관합니다.
+    path = Path(__file__).with_name("insight-links.json")
     return json.loads(path.read_text(encoding="utf-8"))
 
 

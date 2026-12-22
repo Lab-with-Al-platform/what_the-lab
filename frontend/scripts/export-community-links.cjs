@@ -17,7 +17,7 @@ const links = inventory.map(({ slug, kind, title }) => ({
 }));
 const target = path.resolve(
   __dirname,
-  "../../data/community/insight-links.json",
+  "../../backend/app/community/insight-links.json",
 );
 if (process.argv.includes("--check")) {
   const current = JSON.parse(fs.readFileSync(target, "utf8"));
