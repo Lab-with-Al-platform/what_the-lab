@@ -1,5 +1,7 @@
 """가상 회원과 격리 DB로 공개·비공개 권한, 재시도, 상태·운영 경계를 검증합니다."""
 
+import shutil
+from pathlib import Path
 from uuid import uuid4
 
 import pytest
@@ -9,6 +11,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
 from app import user_store
+from app.community import service
 from app.community.access import get_session
 from app.community.models import Base, Comment, ModerationEvent, Post, WriteLimit
 from app.main import app
@@ -76,6 +79,43 @@ def create(client, **overrides):
     response = client.post("/api/v1/community/posts", headers=ORIGIN, json=payload(**overrides))
     assert response.status_code == 201, response.text
     return response.json()
+
+
+@pytest.fixture
+def packaged_community(tmp_path, monkeypatch):
+    """Docker처럼 app 폴더만 배포하고 저장소 바깥 파일 없이 실행합니다."""
+    source = Path(__file__).resolve().parents[1] / "app"
+    packaged_app = tmp_path / "app"
+    shutil.copytree(source, packaged_app, ignore=shutil.ignore_patterns("__pycache__"))
+    monkeypatch.setattr(service, "__file__", str(packaged_app / "community/service.py"))
+
+
+def test_packaged_community_metadata_includes_public_links(board, packaged_community):
+    client, _ = board
+    response = client.get("/api/v1/community/meta")
+    assert response.status_code == 200
+    links = response.json()["insights"]
+    assert links and all(link["href"].startswith(("/cases/", "/trends/")) for link in links)
+
+
+@pytest.mark.parametrize("visibility", ["public", "private"])
+def test_packaged_first_post_response_and_retry(board, packaged_community, visibility):
+    client, engine = board
+    login(client, 1)
+    request = payload(visibility=visibility)
+    response = client.post("/api/v1/community/posts", headers=ORIGIN, json=request)
+    assert response.status_code == 201, response.text
+    post = response.json()
+    assert post["body"] == request["body"]
+    assert post["visibility"] == visibility
+
+    # 응답을 놓쳐 같은 요청을 다시 보내도 글은 한 번만 저장되어야 합니다.
+    retry = client.post("/api/v1/community/posts", headers=ORIGIN, json=request)
+    assert retry.status_code == 201
+    assert retry.json()["id"] == post["id"]
+    assert client.get(f"/api/v1/community/posts/{post['id']}").status_code == 200
+    with Session(engine) as session:
+        assert session.scalar(select(func.count()).select_from(Post)) == 1
 
 
 def test_public_read_private_invisible_in_lists_search_counts_and_direct_urls(board):

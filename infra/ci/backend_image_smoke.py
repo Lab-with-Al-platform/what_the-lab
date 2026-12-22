@@ -84,10 +84,24 @@ def check_migrations() -> None:
     print(f"  alembic {heads[0]}")
 
 
+def check_community_metadata() -> None:
+    """서버에 필요한 공개 연결 목록이 이미지에 함께 들어 있는지 확인해요."""
+    from app.main import app
+    from fastapi.testclient import TestClient
+
+    # 이 API는 DB를 쓰지 않아요. health가 놓치는 배포 파일 누락을 실제 응답으로 잡아요.
+    with TestClient(app) as client:
+        response = client.get("/api/v1/community/meta")
+    assert response.status_code == 200, response.text
+    links = response.json()["insights"]
+    assert links and all(link["href"].startswith(("/cases/", "/trends/")) for link in links)
+    print(f"  community metadata: {len(links)} public links ok")
+
+
 def main() -> None:
     print(f"backend 이미지 점검: {platform.machine()} / Python {platform.python_version()}")
     for check in [check_imports, check_psycopg_binary, check_cryptography, check_pillow,
-                  check_app_import, check_migrations]:
+                  check_app_import, check_migrations, check_community_metadata]:
         check()
     print("모두 통과")
 
