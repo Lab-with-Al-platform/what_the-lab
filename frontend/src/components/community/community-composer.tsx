@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { FormEvent, useEffect, useRef, useState } from "react";
+import { FormEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { PageContainer } from "@/components/page-container";
 import { ApiError } from "@/lib/api";
 import {
@@ -55,6 +55,8 @@ export function CommunityComposer({ postId }: { postId?: string }) {
   const loadedDraftKey = useRef("");
   const returnFocus = useRef<HTMLElement | null>(null);
   const confirm = useRef<HTMLDialogElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const pausedFocus = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     token.current = newCommunityToken();
@@ -93,12 +95,18 @@ export function CommunityComposer({ postId }: { postId?: string }) {
     };
   }, [postId, member]);
   const composingMember = useRef<number | null>(null);
-  useEffect(() => {
-    if (loading || !member) return;
+  useLayoutEffect(() => {
+    if (loading) return;
+    if (!member) {
+      confirm.current?.close();
+      return;
+    }
     if (
       composingMember.current !== null &&
       composingMember.current !== member.user_id
     ) {
+      confirm.current?.close();
+      pausedFocus.current = null;
       setInput((value) => ({ ...value, title: "", body: "", tags: [] }));
       setTags("");
       setDirty(false);
@@ -109,6 +117,21 @@ export function CommunityComposer({ postId }: { postId?: string }) {
     }
     composingMember.current = member.user_id;
   }, [member, loading]);
+  useLayoutEffect(() => {
+    // 로그인 재확인 중 폼은 그대로 두고 클릭만 막습니다. 입력 위치도 다시 잡아 줍니다.
+    if (loading) {
+      const focused = document.activeElement;
+      if (focused instanceof HTMLElement && formRef.current?.contains(focused)) {
+        pausedFocus.current = focused;
+      }
+      return;
+    }
+    const focused = pausedFocus.current;
+    pausedFocus.current = null;
+    if (member && focused?.isConnected && document.activeElement === document.body) {
+      focused.focus({ preventScroll: true });
+    }
+  }, [loading, member]);
   useEffect(() => {
     const warn = (event: BeforeUnloadEvent) => {
       if (dirty || savingRef.current) {
@@ -150,6 +173,7 @@ export function CommunityComposer({ postId }: { postId?: string }) {
   }
   function askSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (loading || !member) return;
     setError("");
     if (!acknowledged) {
       setError("아래 공개 범위와 작성 내용을 먼저 확인해 주세요.");
@@ -171,7 +195,7 @@ export function CommunityComposer({ postId }: { postId?: string }) {
     confirm.current?.showModal();
   }
   async function submit() {
-    if (savingRef.current) return;
+    if (loading || !member || savingRef.current) return;
     savingRef.current = true;
     setSaving(true);
     setError("");
@@ -251,7 +275,7 @@ export function CommunityComposer({ postId }: { postId?: string }) {
             <p>작은 질문도, 솔직한 피드백도 환영합니다.</p>
           </div>
         </header>
-        {loading ? (
+        {loading && !member ? (
           <p className={styles.loading}>로그인 정보를 확인하고 있어요…</p>
         ) : !member ? (
           <>
@@ -259,7 +283,13 @@ export function CommunityComposer({ postId }: { postId?: string }) {
             {memberError && <p className={styles.error}>{memberError}</p>}
           </>
         ) : (
-          <form className={styles.panel} onSubmit={askSubmit}>
+          <form
+            ref={formRef}
+            className={styles.panel}
+            aria-busy={loading}
+            inert={loading}
+            onSubmit={askSubmit}
+          >
             <div className={styles.formPanel}>
               <fieldset
                 className={styles.field}
@@ -561,9 +591,12 @@ export function CommunityComposer({ postId }: { postId?: string }) {
       <dialog
         ref={confirm}
         className={styles.dialog}
+        inert={loading || !member}
         aria-labelledby="composer-confirm-title"
         aria-describedby="composer-confirm-description"
-        onClose={() => returnFocus.current?.focus()}
+        onClose={() => {
+          if (!loading && member) returnFocus.current?.focus({ preventScroll: true });
+        }}
         onCancel={(e) => {
           if (saving) e.preventDefault();
         }}
