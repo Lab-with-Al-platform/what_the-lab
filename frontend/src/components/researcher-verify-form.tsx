@@ -39,6 +39,7 @@ export function ResearcherVerifyForm() {
   const [institutionName, setInstitutionName] = useState(""); // name 단계에서 직접 입력하는 기관명
   const [nameError, setNameError] = useState<string | null>(null);
   const [verifying, setVerifying] = useState(false); // [인증하기]를 두 번 눌러 요청이 두 번 가지 않게
+  const [sending, setSending] = useState(false); // 인증 메일을 보내는 중
 
   const expired = step === "code" && secondsLeft === 0;
   const canVerify = step === "code" && code.length === CODE_LENGTH && !expired && !verifying;
@@ -74,6 +75,9 @@ export function ResearcherVerifyForm() {
 
   // [인증번호 받기]와 [다시 보내기]가 같이 씁니다. 부를 때마다 새 번호가 옵니다.
   async function sendCode() {
+    if (sending) return; // 메일을 보내는 몇 초 동안 두 번 눌리지 않게
+    setSending(true);
+    setEmailMessage(null); // 앞서 뜬 오류 문구를 지워요
     try {
       const data = await requestApi<SendCodeResponse>("/verification/email/send", {
         method: "POST",
@@ -86,6 +90,8 @@ export function ResearcherVerifyForm() {
       setSecondsLeft(data.expires_in);
     } catch (error) {
       setEmailMessage(toMessage(error));
+    } finally {
+      setSending(false);
     }
   }
 

@@ -4,16 +4,20 @@
 - 목록에 없지만 학교·연구기관 도메인(ac.kr, re.kr, .edu 등)이면 먼저 인증하고,
   인증이 끝난 뒤 기관명을 직접 입력받습니다. (institution_source='manual' → 관리자 확인 대상)
 
-지금은 실제 메일을 보내지 않습니다(임시).
-APP_ENV=development 일 때만 인증번호를 응답에 담아 화면에 보여 줍니다.
+인증번호는 SMTP 설정이 있으면 메일로 보냅니다(app/mailer.py).
+APP_ENV=development 일 때는 메일 설정이 없어도 되고, 인증번호를 응답에 담아 화면에 보여 줍니다.
 """
+import logging
+import re
 import secrets
+import smtplib
+import threading
 import time
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
-from app import institution_store, user_store
+from app import institution_store, mailer, user_store
 from app.config import APP_ENV
 from app.db import get_connection, transaction
 from app.security import get_current_user_id
@@ -24,9 +28,20 @@ CODE_VALID_SECONDS = 5 * 60
 MAX_NAME_LENGTH = 100  # researcher_profile.institution_name 길이와 같게
 NOT_ACADEMIC_MESSAGE = "학교·연구기관 이메일(ac.kr, re.kr, edu)만 사용할 수 있어요"
 
+# 메일 남용(폭탄)과 번호 맞히기를 막는 제한
+RESEND_WAIT_SECONDS = 60
+MAX_SENDS_PER_HOUR = 5
+MAX_WRONG_TRIES = 5
+# 주소 하나만 받아요. 쉼표·줄바꿈이 섞이면 다른 사람에게도 메일이 갈 수 있어요.
+EMAIL_PATTERN = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+")
+
+logger = logging.getLogger(__name__)
+
 # 보낸 인증번호를 잠깐 기억해 둡니다. {user_id: {"code", "institution_name", "source", "expires_at"}}
 # 서버를 껐다 켜면 사라지지만, 5분짜리 임시 값이라 괜찮습니다. 이메일 주소는 저장하지 않습니다.
 _pending_codes: dict[int, dict] = {}
+_send_times: dict[int, list[float]] = {}  # {user_id: 최근 1시간에 보낸 시각}
+_send_lock = threading.Lock()
 
 
 class SendCodeRequest(BaseModel):
@@ -56,15 +71,16 @@ def lookup_institution(email: str) -> dict:
 def send_code(body: SendCodeRequest, user_id: int = Depends(get_current_user_id)) -> dict:
     """② [인증번호 받기]·[다시 보내기]. 부를 때마다 새 6자리 번호를 만듭니다."""
     reject_if_expert(user_id)
-    institution_name, source = decide_institution(body.email)
+    email = body.email.strip()
+    institution_name, source = decide_institution(email)
     code = f"{secrets.randbelow(1_000_000):06d}"  # 000000~999999, 예측하기 어려운 난수
+    deliver_code(user_id, email, code)  # 못 보냈으면 여기서 멈춰서 이전 번호가 그대로 남아요
     _pending_codes[user_id] = {  # 다시 보내면 이전 번호는 덮어써져서 더 이상 쓸 수 없습니다.
         "code": code,
         "institution_name": institution_name,
         "source": source,
         "expires_at": time.time() + CODE_VALID_SECONDS,
     }
-    # TODO: 메일 발송이 생기면 여기서 code를 메일로 보냅니다.
     response = {"institution_name": institution_name, "expires_in": CODE_VALID_SECONDS}
     if APP_ENV == "development":
         response["dev_code"] = code  # 개발 중에만 화면에 보여 줄 번호
@@ -80,8 +96,7 @@ def confirm_code(body: ConfirmCodeRequest, user_id: int = Depends(get_current_us
     pending = _pending_codes.get(user_id)
     if pending is None or time.time() > pending["expires_at"]:
         raise HTTPException(status_code=400, detail="인증 시간이 지났어요. 다시 보내 주세요")
-    if not secrets.compare_digest(body.code, pending["code"]):
-        raise HTTPException(status_code=400, detail="인증번호가 맞지 않아요")
+    check_entered_code(_pending_codes, user_id, body.code)
 
     save_verified_researcher(user_id, pending["institution_name"], pending["source"])
     del _pending_codes[user_id]  # 다 쓴 번호는 바로 지웁니다.
@@ -121,8 +136,10 @@ _pending_changes: dict[int, dict] = {}  # {user_id: {"code", "institution_name",
 def send_change_code(body: SendCodeRequest, user_id: int = Depends(get_current_user_id)) -> dict:
     """① 새 기관 이메일로 인증번호 보내기 (다시 보내기도 같은 주소)"""
     require_done_researcher(user_id)
-    institution_name, source = decide_institution(body.email)
+    email = body.email.strip()
+    institution_name, source = decide_institution(email)
     code = f"{secrets.randbelow(1_000_000):06d}"
+    deliver_code(user_id, email, code)
     _pending_changes[user_id] = {
         "code": code,
         "institution_name": institution_name,
@@ -130,7 +147,6 @@ def send_change_code(body: SendCodeRequest, user_id: int = Depends(get_current_u
         "expires_at": time.time() + CODE_VALID_SECONDS,
         "confirmed": False,
     }
-    # TODO: 메일 발송이 생기면 여기서 code를 메일로 보냅니다.
     response = {"institution_name": institution_name, "expires_in": CODE_VALID_SECONDS}
     if APP_ENV == "development":
         response["dev_code"] = code
@@ -143,8 +159,7 @@ def confirm_change_code(body: ConfirmCodeRequest, user_id: int = Depends(get_cur
     pending = _pending_changes.get(user_id)
     if pending is None or time.time() > pending["expires_at"]:
         raise HTTPException(status_code=400, detail="인증 시간이 지났어요. 다시 보내 주세요")
-    if not secrets.compare_digest(body.code, pending["code"]):
-        raise HTTPException(status_code=400, detail="인증번호가 맞지 않아요")
+    check_entered_code(_pending_changes, user_id, body.code)
     if pending["institution_name"] is None:  # 목록에 없는 학교·연구기관: 이름을 받아야 해요
         pending["confirmed"] = True
         pending["expires_at"] = time.time() + CODE_VALID_SECONDS  # 이름 입력할 시간을 다시 5분
@@ -168,6 +183,50 @@ def save_change_name(body: InstitutionNameRequest, user_id: int = Depends(get_cu
     apply_institution_change(user_id, name, pending["source"])
     del _pending_changes[user_id]
     return {"institution_name": name, "needs_name": False}
+
+
+def deliver_code(user_id: int, email: str, code: str) -> None:
+    """인증번호를 메일로 보냅니다. 보낼 수 없으면 이유를 알려 주고 멈춰요."""
+    if not EMAIL_PATTERN.fullmatch(email):
+        raise HTTPException(status_code=400, detail="이메일 주소를 확인해 주세요")
+    can_mail = mailer.mail_ready()
+    if not can_mail and APP_ENV != "development":
+        raise HTTPException(status_code=503, detail="지금은 인증 메일을 보낼 수 없어요")
+
+    sent_at = reserve_send(user_id)
+    if not can_mail:
+        return  # 개발 환경: 화면에 보여 주는 번호를 써요
+    try:
+        mailer.send_verification_code(email, code, CODE_VALID_SECONDS // 60)
+    except (smtplib.SMTPException, OSError) as error:
+        _send_times[user_id].remove(sent_at)  # 못 보낸 것은 횟수에서 빼요
+        logger.warning("인증 메일 발송 실패: %s", type(error).__name__)  # 주소는 남기지 않아요
+        raise HTTPException(status_code=502, detail="메일을 보내지 못했어요. 잠시 후 다시 시도해 주세요") from None
+
+
+def reserve_send(user_id: int) -> float:
+    """보내도 되는지 확인하고 보낸 시각을 남깁니다. 동시에 눌러도 한 번만 통과해요."""
+    with _send_lock:
+        now = time.time()
+        recent = [at for at in _send_times.get(user_id, []) if now - at < 3600]
+        if recent and now - recent[-1] < RESEND_WAIT_SECONDS:
+            raise HTTPException(status_code=429, detail="방금 보냈어요. 1분 뒤에 다시 시도해 주세요")
+        if len(recent) >= MAX_SENDS_PER_HOUR:
+            raise HTTPException(status_code=429, detail="인증 메일은 한 시간에 5번까지 보낼 수 있어요")
+        _send_times[user_id] = [*recent, now]
+    return now
+
+
+def check_entered_code(pending_codes: dict[int, dict], user_id: int, entered: str) -> None:
+    """입력한 번호가 맞는지 확인합니다. 여러 번 틀리면 그 번호는 버려요."""
+    pending = pending_codes[user_id]
+    if secrets.compare_digest(entered.encode(), pending["code"].encode()):
+        return
+    pending["wrong_tries"] = pending.get("wrong_tries", 0) + 1
+    if pending["wrong_tries"] >= MAX_WRONG_TRIES:
+        del pending_codes[user_id]
+        raise HTTPException(status_code=400, detail="여러 번 틀렸어요. 인증번호를 다시 받아 주세요")
+    raise HTTPException(status_code=400, detail="인증번호가 맞지 않아요")
 
 
 def require_done_researcher(user_id: int) -> None:
