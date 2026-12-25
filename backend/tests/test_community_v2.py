@@ -255,9 +255,8 @@ def test_existing_oauth_cookie_is_secure_in_https_deployment(board, monkeypatch,
     response = client.get("/api/v1/auth/discord/login", follow_redirects=False)
     cookie = response.headers["set-cookie"]
     assert ("Secure" in cookie) == https
-    # 버셀과 API 주소가 다르면 Lax는 디스코드 왕복에서 확인 쿠키를 떨어뜨립니다.
-    assert ("samesite=none" in cookie.lower()) == https
-    assert ("samesite=lax" in cookie.lower()) == (not https)
+    # 화면과 API가 같은 주소라 Lax로 충분해요. None이면 다른 사이트의 요청에도 쿠키가 붙어요(CSRF).
+    assert "samesite=lax" in cookie.lower()
     assert (
         "HttpOnly" in cookie
         and "no-store" in response.headers["cache-control"]
