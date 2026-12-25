@@ -45,12 +45,12 @@ def cookie_secure() -> bool:
 
 
 def cookie_samesite() -> str:
-    """로컬은 Lax, HTTPS 배포는 None입니다.
+    """다른 사이트가 보낸 요청에는 로그인 쿠키가 붙지 않게 Lax를 씁니다. (CSRF 방지)
 
-    화면(버셀)과 API(Render) 주소가 다르면 Lax 쿠키는 디스코드 왕복과
-    /auth/me 요청에 붙지 않아 로그인이 실패한 것처럼 보입니다.
+    화면과 API가 같은 주소(labbridges.com/api/v1)라 Lax로 충분해요.
+    디스코드에서 돌아올 때처럼 주소창이 직접 이동하는 GET에는 Lax 쿠키도 붙어요.
     """
-    return "none" if cookie_secure() else "lax"
+    return "lax"
 
 
 @router.get("/discord/login")
