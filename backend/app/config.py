@@ -22,6 +22,13 @@ CORS_ORIGINS = os.getenv("CORS_ORIGINS", "http://localhost:3000").split(",")
 # 실행 환경. development일 때만 인증번호를 화면에 보여 줍니다.
 APP_ENV = os.getenv("APP_ENV", "production")
 
+# 소속 인증번호를 보낼 메일 서버 (Gmail: smtp.gmail.com, 587, 앱 비밀번호). 비어 있으면 메일을 보내지 않아요.
+SMTP_HOST = os.getenv("SMTP_HOST", "")
+SMTP_PORT = int(os.getenv("SMTP_PORT") or "587")
+SMTP_USER = os.getenv("SMTP_USER", "")
+SMTP_PASSWORD = os.getenv("SMTP_PASSWORD", "")
+SMTP_FROM = os.getenv("SMTP_FROM", "")  # 비우면 SMTP_USER
+
 
 # 포트폴리오 PDF처럼 사용자가 올린 파일을 두는 폴더. git에 올리지 않습니다(.gitignore).
 UPLOAD_DIR = Path(os.getenv("UPLOAD_DIR", str(ROOT_DIR / "backend" / "uploads")))

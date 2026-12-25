@@ -33,6 +33,7 @@ cd /opt/labbridge && ./infra/deploy/make-env.sh
 | `/labbridge/prod/server/web/` | EC2 | `NEXT_PUBLIC_APP_URL`, `CORS_ORIGINS` |
 | `/labbridge/prod/server/admin/` | EC2 | `OPERATIONS_ADMIN_DISCORD_IDS` |
 | `/labbridge/prod/server/feature/` | EC2 | `ENABLE_DISCORD_BOT` |
+| `/labbridge/prod/server/mail/` | EC2 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` |
 | `/labbridge/prod/human/db/` | **사람만** (EC2 역할은 거부) | `READONLY_DB_PASSWORD` |
 
 - `make-env.sh`는 `/labbridge/prod/server/` 아래만 읽고, 경로 맨 끝 이름을 환경변수로 써요. 다른 그룹에 같은 이름이 있으면 멈춰요.

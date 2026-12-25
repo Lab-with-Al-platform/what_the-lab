@@ -40,6 +40,12 @@ x-app-environment: &app-environment
   # 업로드 파일은 볼륨(backend_uploads)이 연결된 곳에 저장해요.
   # 코드 기본값은 컨테이너에서 /backend/uploads 가 되어 권한 오류가 나요 (2026-11-18 확인)
   UPLOAD_DIR: /app/uploads
+  # 소속 인증번호를 보낼 메일 서버. 비우면 연구회원 인증 메일을 보낼 수 없어요 (app/mailer.py)
+  SMTP_HOST: ${SMTP_HOST:-}
+  SMTP_PORT: ${SMTP_PORT:-587}
+  SMTP_USER: ${SMTP_USER:-}
+  SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+  SMTP_FROM: ${SMTP_FROM:-}
 
 services:
   # 1. FastAPI Web API 서버 (단일 Uvicorn Worker)
